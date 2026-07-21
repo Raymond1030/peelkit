@@ -1,0 +1,1044 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拆件工坊 · Pet Parts Splitter</title>
+<style>
+  :root {
+    --bg: #26282d;
+    --panel: #2f3238;
+    --panel-2: #383c43;
+    --line: #43474f;
+    --ink: #eae7e0;
+    --ink-dim: #a9adb5;
+    --ink-faint: #6d7178;
+    --amber: #e8a33d;
+    --amber-deep: #c9862a;
+    --azure: #62a8dc;
+    --mat: #1e2024;
+    --mat-line: rgba(120, 128, 138, 0.08);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.6 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible, label:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  /* ── header ─────────────────────────────── */
+  header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 18px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 {
+    font-family: "Songti SC", "STSong", "SimSun", serif;
+    font-size: 21px; font-weight: 700; letter-spacing: 2px;
+  }
+  .brand .en {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px; letter-spacing: 2.5px; text-transform: uppercase;
+    color: var(--ink-faint);
+  }
+  header .spacer { flex: 1; }
+  .btn {
+    border: 1px solid var(--line); background: var(--panel-2);
+    border-radius: 6px; padding: 6px 14px; color: var(--ink);
+  }
+  .btn:hover:not(:disabled) { border-color: var(--ink-faint); }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary {
+    background: var(--amber); border-color: var(--amber-deep);
+    color: #1d1503; font-weight: 600;
+  }
+  .btn.primary:hover:not(:disabled) { background: #f0b155; }
+
+  /* ── layout ─────────────────────────────── */
+  main { flex: 1; display: flex; min-height: 0; }
+
+  /* stage (cutting mat) */
+  #stage {
+    flex: 1; position: relative; min-width: 0;
+    background:
+      repeating-linear-gradient(0deg, var(--mat-line) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(90deg, var(--mat-line) 0 1px, transparent 1px 28px),
+      var(--mat);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  #canvasWrap { position: relative; }
+  #imgCanvas { display: block; }
+  #overlay { position: absolute; left: 0; top: 0; }
+  #stage.dragover::after {
+    content: "松手放入图片";
+    position: absolute; inset: 12px;
+    border: 2px dashed var(--amber); border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: var(--amber);
+    background: rgba(232, 163, 61, 0.06);
+    pointer-events: none;
+  }
+  #dropHint[hidden] { display: none; }
+  #dropHint {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; text-align: center; cursor: pointer;
+  }
+  #dropHint .frame {
+    border: 1.5px dashed var(--ink-faint); border-radius: 14px;
+    padding: 46px 64px;
+    display: flex; flex-direction: column; gap: 10px; align-items: center;
+  }
+  #dropHint .big { font-size: 19px; }
+  #dropHint .sub { color: var(--ink-dim); font-size: 13px; }
+  #dropHint kbd {
+    font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+    border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; background: var(--panel-2);
+  }
+  #statusBar {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 5px 14px;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px;
+    color: var(--ink-dim);
+    background: rgba(30, 32, 36, 0.85);
+    border-top: 1px solid var(--line);
+    display: none;
+  }
+
+  /* ── sidebar ────────────────────────────── */
+  aside {
+    width: 340px; flex: none;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .section { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .eyebrow {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--ink-faint); margin-bottom: 10px;
+  }
+  .param { display: grid; grid-template-columns: 5.5em 1fr 3em; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .param label { font-size: 13px; color: var(--ink-dim); }
+  .param .val { font-family: ui-monospace, Menlo, monospace; font-size: 12px; text-align: right; color: var(--ink); }
+  input[type="range"] {
+    -webkit-appearance: none; appearance: none;
+    height: 3px; border-radius: 2px; background: var(--line); width: 100%;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--ink); border: 2px solid var(--panel);
+    cursor: pointer;
+  }
+  input[type="range"]:hover::-webkit-slider-thumb { background: var(--amber); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-dim); margin-top: 4px; cursor: pointer; }
+  .check input { accent-color: var(--amber); width: 15px; height: 15px; cursor: pointer; }
+
+  .toolrow { display: flex; gap: 8px; margin-bottom: 8px; }
+  .toolrow .btn { flex: 1; font-size: 13px; padding: 5px 8px; }
+  .hint { font-size: 12px; color: var(--ink-faint); line-height: 1.7; }
+  .hint b { color: var(--ink-dim); font-weight: 500; }
+
+  /* preview grid */
+  #previewSection { flex: 1; min-height: 0; display: flex; flex-direction: column; border-bottom: none; }
+  #previewGrid {
+    flex: 1; overflow-y: auto; min-height: 0;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    align-content: start; padding-right: 2px;
+  }
+  .thumb {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
+    padding: 6px; cursor: pointer; text-align: center;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .thumb:hover { border-color: var(--amber); }
+  .thumb .pic {
+    aspect-ratio: 1; border-radius: 4px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background:
+      conic-gradient(#4a4e55 0 25%, #3b3f46 0 50%, #4a4e55 0 75%, #3b3f46 0) 0 0/14px 14px;
+  }
+  .thumb canvas { max-width: 100%; max-height: 100%; }
+  .thumb .cap {
+    font-family: ui-monospace, Menlo, monospace; font-size: 10px; color: var(--ink-dim);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #previewGrid .empty { grid-column: 1 / -1; color: var(--ink-faint); font-size: 12px; text-align: center; padding: 24px 0; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .thumb, .btn { transition: border-color 0.15s, background 0.15s; }
+  }
+  @media (max-width: 860px) {
+    main { flex-direction: column; }
+    aside { width: auto; border-left: none; border-top: 1px solid var(--line); max-height: 45%; }
+    #previewGrid { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>✂ 拆件工坊</h1>
+    <span class="en">Pet Parts Splitter</span>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn" id="openBtn">打开图片</button>
+  <button class="btn primary" id="exportBtn" disabled>导出 ZIP</button>
+  <input type="file" id="fileInput" accept="image/*" hidden>
+</header>
+
+<main>
+  <div id="stage">
+    <div id="canvasWrap" hidden>
+      <canvas id="imgCanvas"></canvas>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div id="dropHint">
+      <div class="frame">
+        <div class="big">把拆件图拖到这里</div>
+        <div class="sub">或点击选择文件 · 也可以直接 <kbd>⌘V</kbd> 粘贴截图</div>
+        <div class="sub">自动检测每个部位，导出透明背景 PNG</div>
+      </div>
+    </div>
+    <div id="statusBar"></div>
+  </div>
+
+  <aside>
+    <div class="section">
+      <div class="eyebrow">检测参数 · Detection</div>
+      <div class="param">
+        <label for="tolSlider">背景容差</label>
+        <input type="range" id="tolSlider" min="5" max="80" value="30">
+        <span class="val" id="tolVal">30</span>
+      </div>
+      <div class="param">
+        <label for="mergeSlider">合并距离</label>
+        <input type="range" id="mergeSlider" min="0" max="60" value="14">
+        <span class="val" id="mergeVal">14</span>
+      </div>
+      <div class="param">
+        <label for="areaSlider">最小面积</label>
+        <input type="range" id="areaSlider" min="0" max="1500" step="10" value="80">
+        <span class="val" id="areaVal">80</span>
+      </div>
+      <label class="check">
+        <input type="checkbox" id="filterText" checked>
+        自动排除文字标签
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="eyebrow">框操作 · Edit</div>
+      <div class="toolrow">
+        <button class="btn" id="mergeBtn" disabled>合并所选 (M)</button>
+        <button class="btn" id="excludeBtn" disabled>排除所选 (⌫)</button>
+      </div>
+      <div class="hint">
+        点击选框，<b>Shift+点击</b>多选 · 空白处拖拽<b>补画新框</b><br>
+        拖动框角调整大小 · 点击<b>虚线框</b>把它恢复回来
+      </div>
+    </div>
+
+    <div class="section" id="previewSection">
+      <div class="eyebrow">切件预览 · <span id="previewCount">0</span> Pieces</div>
+      <div id="previewGrid"><div class="empty">载入图片后，这里显示每个切件</div></div>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+
+/* ═══════════════════ state ═══════════════════ */
+
+const S = {
+  img: null,            // HTMLImageElement
+  imgW: 0, imgH: 0,
+  imgData: null,        // ImageData at natural resolution
+  bg: [240, 240, 240],  // estimated background color
+  autoBoxes: [],        // detected: {id,x,y,w,h,area,isText,label}
+  manualBoxes: [],      // user-drawn/edited: {id,x,y,w,h,manual:true}
+  excludeMarks: [],     // [{x,y}] centers of user-excluded auto boxes
+  includeMarks: [],     // [{x,y}] centers of user-restored text boxes
+  suppressCenters: [],  // [{x,y}] auto boxes converted to manual — hide these
+  selection: new Set(), // box ids
+  hoverId: null,
+  nextId: 1,
+  fileName: "image",
+  ordered: [],          // included boxes in export order (with .num)
+  excludedList: [],
+};
+
+const params = { tol: 30, merge: 14, minArea: 80, filterText: true };
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), wrap = $("canvasWrap");
+const imgCanvas = $("imgCanvas"), overlay = $("overlay");
+const octx = overlay.getContext("2d");
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function debounce(fn, ms) {
+  let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+/* ═══════════════════ image loading ═══════════════════ */
+
+function loadFile(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  S.fileName = (file.name || "image").replace(/\.[^.]+$/, "");
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    setupImage(img);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); alert("这张图片打不开，换一张试试。"); };
+  img.src = url;
+}
+
+function setupImage(img) {
+  S.img = img;
+  S.imgW = img.naturalWidth;
+  S.imgH = img.naturalHeight;
+  imgCanvas.width = S.imgW;
+  imgCanvas.height = S.imgH;
+  const ictx = imgCanvas.getContext("2d", { willReadFrequently: true });
+  ictx.drawImage(img, 0, 0);
+  S.imgData = ictx.getImageData(0, 0, S.imgW, S.imgH);
+  // reset per-image state
+  S.manualBoxes = [];
+  S.excludeMarks = [];
+  S.includeMarks = [];
+  S.suppressCenters = [];
+  S.selection.clear();
+  $("dropHint").hidden = true;
+  wrap.hidden = false;
+  $("statusBar").style.display = "block";
+  $("exportBtn").disabled = false;
+  if (S.imgW * S.imgH > 16e6) {
+    setStatus("大图，检测可能要几秒…");
+  }
+  analyze();
+}
+
+$("openBtn").addEventListener("click", () => $("fileInput").click());
+$("dropHint").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => loadFile(e.target.files[0]));
+
+stage.addEventListener("dragover", (e) => { e.preventDefault(); stage.classList.add("dragover"); });
+stage.addEventListener("dragleave", () => stage.classList.remove("dragover"));
+stage.addEventListener("drop", (e) => {
+  e.preventDefault(); stage.classList.remove("dragover");
+  loadFile(e.dataTransfer.files[0]);
+});
+window.addEventListener("paste", (e) => {
+  for (const item of e.clipboardData?.items || []) {
+    if (item.type.startsWith("image/")) { loadFile(item.getAsFile()); break; }
+  }
+});
+
+/* ═══════════════════ detection pipeline ═══════════════════ */
+
+function analyze() {
+  if (!S.imgData) return;
+  const W = S.imgW, H = S.imgH, data = S.imgData.data;
+
+  // 1. estimate background from border pixels (per-channel median)
+  const rs = [], gs = [], bs = [];
+  const sampleBorder = (x, y) => {
+    const i = (y * W + x) * 4;
+    if (data[i + 3] < 10) return; // transparent counts as bg directly
+    rs.push(data[i]); gs.push(data[i + 1]); bs.push(data[i + 2]);
+  };
+  const step = Math.max(1, Math.floor(Math.max(W, H) / 400));
+  for (let x = 0; x < W; x += step) { sampleBorder(x, 0); sampleBorder(x, H - 1); }
+  for (let y = 0; y < H; y += step) { sampleBorder(0, y); sampleBorder(W - 1, y); }
+  const med = (a) => { a.sort((p, q) => p - q); return a[a.length >> 1] ?? 240; };
+  S.bg = [med(rs), med(gs), med(bs)];
+  const [br, bgc, bb] = S.bg;
+
+  // 2. foreground mask by color distance to background
+  const tol = params.tol;
+  const N = W * H;
+  const mask = new Uint8Array(N);
+  for (let i = 0, p = 0; i < N; i++, p += 4) {
+    if (data[p + 3] < 10) continue; // transparent = background
+    const d = Math.max(Math.abs(data[p] - br), Math.abs(data[p + 1] - bgc), Math.abs(data[p + 2] - bb));
+    if (d > tol) mask[i] = 1;
+  }
+
+  // 3. city-block distance transform (distance to nearest foreground pixel)
+  const INF = 0x3fffffff;
+  const dt = new Int32Array(N);
+  for (let i = 0; i < N; i++) dt[i] = mask[i] ? 0 : INF;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      const i = row + x;
+      if (dt[i] === 0) continue;
+      let v = dt[i];
+      if (x > 0) { const c = dt[i - 1] + 1; if (c < v) v = c; }
+      if (y > 0) { const c = dt[i - W] + 1; if (c < v) v = c; }
+      dt[i] = v;
+    }
+  }
+  for (let y = H - 1; y >= 0; y--) {
+    const row = y * W;
+    for (let x = W - 1; x >= 0; x--) {
+      const i = row + x;
+      let v = dt[i];
+      if (x < W - 1) { const c = dt[i + 1] + 1; if (c < v) v = c; }
+      if (y < H - 1) { const c = dt[i + W] + 1; if (c < v) v = c; }
+      dt[i] = v;
+    }
+  }
+
+  // 4. connected components on the dilated mask (dt <= r)
+  const r = Math.max(0, Math.round(params.merge / 2));
+  const lab = new Int32Array(N).fill(-1);
+  const stack = new Int32Array(N);
+  let nLab = 0;
+  for (let seed = 0; seed < N; seed++) {
+    if (dt[seed] > r || lab[seed] >= 0) continue;
+    let sp = 0;
+    stack[sp++] = seed;
+    lab[seed] = nLab;
+    while (sp > 0) {
+      const i = stack[--sp];
+      const x = i % W, y = (i / W) | 0;
+      if (x > 0 && lab[i - 1] < 0 && dt[i - 1] <= r) { lab[i - 1] = nLab; stack[sp++] = i - 1; }
+      if (x < W - 1 && lab[i + 1] < 0 && dt[i + 1] <= r) { lab[i + 1] = nLab; stack[sp++] = i + 1; }
+      if (y > 0 && lab[i - W] < 0 && dt[i - W] <= r) { lab[i - W] = nLab; stack[sp++] = i - W; }
+      if (y < H - 1 && lab[i + W] < 0 && dt[i + W] <= r) { lab[i + W] = nLab; stack[sp++] = i + W; }
+    }
+    nLab++;
+  }
+
+  // 5. per-component stats over ORIGINAL mask pixels → tight bboxes
+  const st = new Array(nLab);
+  for (let i = 0; i < N; i++) {
+    if (!mask[i]) continue;
+    const l = lab[i];
+    const x = i % W, y = (i / W) | 0;
+    let s = st[l];
+    if (!s) { s = st[l] = { x0: x, y0: y, x1: x, y1: y, area: 0, dark: 0 }; }
+    if (x < s.x0) s.x0 = x; if (x > s.x1) s.x1 = x;
+    if (y < s.y0) s.y0 = y; if (y > s.y1) s.y1 = y;
+    s.area++;
+    const p = i * 4;
+    if (data[p] < 130 && data[p + 1] < 130 && data[p + 2] < 130) s.dark++;
+  }
+
+  // 6. build boxes, filter tiny, classify text labels
+  S.autoBoxes = [];
+  for (const s of st) {
+    if (!s || s.area < params.minArea) continue;
+    const w = s.x1 - s.x0 + 1, h = s.y1 - s.y0 + 1;
+    const darkRatio = s.dark / s.area;
+    const isText = h < Math.min(48, H * 0.05) && w / h >= 1.4 && darkRatio >= 0.6;
+    S.autoBoxes.push({ id: S.nextId++, x: s.x0, y: s.y0, w, h, area: s.area, isText });
+  }
+
+  refresh();
+}
+
+const analyzeDebounced = debounce(analyze, 120);
+
+/* ═══════════════════ box bookkeeping ═══════════════════ */
+
+const boxCx = (b) => b.x + b.w / 2;
+const boxCy = (b) => b.y + b.h / 2;
+const pointInBox = (px, py, b) => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
+
+function isSuppressed(b) {
+  const cx = boxCx(b), cy = boxCy(b);
+  for (const m of S.manualBoxes) if (pointInBox(cx, cy, m)) return true;
+  for (const c of S.suppressCenters) if (Math.abs(c.x - cx) < 10 && Math.abs(c.y - cy) < 10) return true;
+  return false;
+}
+const hasMark = (marks, b) => marks.some((m) => pointInBox(m.x, m.y, b));
+
+/** recompute visible boxes, exclusion states, export order, then repaint */
+function refresh() {
+  const visible = S.autoBoxes.filter((b) => !isSuppressed(b));
+  const included = [];
+  S.excludedList = [];
+  for (const b of visible) {
+    const excluded =
+      hasMark(S.excludeMarks, b) ||
+      (b.isText && params.filterText && !hasMark(S.includeMarks, b));
+    if (excluded) S.excludedList.push(b); else included.push(b);
+  }
+  included.push(...S.manualBoxes);
+
+  // reading order: cluster rows by center-y, then left→right
+  const hs = included.map((b) => b.h).sort((a, b) => a - b);
+  const medH = hs[hs.length >> 1] || 20;
+  const rowTol = Math.max(12, medH * 0.6);
+  const sorted = included.slice().sort((a, b) => boxCy(a) - boxCy(b));
+  const rows = [];
+  for (const b of sorted) {
+    const cy = boxCy(b);
+    const row = rows[rows.length - 1];
+    if (row && cy - row.cy <= rowTol) {
+      row.items.push(b);
+      row.cy += (cy - row.cy) / row.items.length;
+    } else {
+      rows.push({ cy, items: [b] });
+    }
+  }
+  S.ordered = [];
+  for (const row of rows) {
+    row.items.sort((a, b) => a.x - b.x);
+    for (const b of row.items) { b.num = S.ordered.length + 1; S.ordered.push(b); }
+  }
+
+  // prune selection of vanished ids
+  const alive = new Set([...S.ordered, ...S.excludedList].map((b) => b.id));
+  for (const id of [...S.selection]) if (!alive.has(id)) S.selection.delete(id);
+
+  render();
+  updateSidebar();
+  renderPreviewsDebounced();
+}
+
+function updateSidebar() {
+  const n = S.ordered.length, m = S.excludedList.length;
+  setStatus(`共 ${n} 件 · 已排除 ${m} · ${S.imgW}×${S.imgH} px · 背景 rgb(${S.bg.join(",")})`);
+  $("previewCount").textContent = n;
+  $("mergeBtn").disabled = S.selection.size < 2;
+  $("excludeBtn").disabled = S.selection.size < 1;
+  $("exportBtn").disabled = n === 0;
+}
+
+function setStatus(t) { $("statusBar").textContent = t; }
+
+/* ═══════════════════ canvas rendering ═══════════════════ */
+
+let viewScale = 1;
+
+function fitCanvas() {
+  if (!S.img) return;
+  const pad = 24;
+  const availW = stage.clientWidth - pad, availH = stage.clientHeight - pad - 26;
+  viewScale = Math.min(availW / S.imgW, availH / S.imgH, 2);
+  const dw = Math.round(S.imgW * viewScale), dh = Math.round(S.imgH * viewScale);
+  imgCanvas.style.width = dw + "px";
+  imgCanvas.style.height = dh + "px";
+  const dpr = window.devicePixelRatio || 1;
+  overlay.style.width = dw + "px";
+  overlay.style.height = dh + "px";
+  overlay.width = dw * dpr;
+  overlay.height = dh * dpr;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function drawTag(x, y, text, fill) {
+  octx.font = "600 10px ui-monospace, Menlo, monospace";
+  const tw = octx.measureText(text).width + 10;
+  const th = 15;
+  let ty = y - th - 2;
+  if (ty < 1) ty = y + 2;
+  octx.fillStyle = fill;
+  octx.beginPath();
+  octx.roundRect(x, ty, tw, th, 3);
+  octx.fill();
+  octx.fillStyle = "#1d1503";
+  octx.textBaseline = "middle";
+  octx.fillText(text, x + 5, ty + th / 2 + 0.5);
+}
+
+function render() {
+  if (!S.img) return;
+  fitCanvas();
+  const k = viewScale;
+  octx.clearRect(0, 0, overlay.width, overlay.height);
+
+  // excluded: dashed gray
+  for (const b of S.excludedList) {
+    const sel = S.selection.has(b.id);
+    octx.setLineDash([5, 4]);
+    octx.lineWidth = sel ? 2 : 1.2;
+    octx.strokeStyle = sel ? "#c9cdd4" : "rgba(154,160,166,0.75)";
+    octx.strokeRect(b.x * k, b.y * k, b.w * k, b.h * k);
+    octx.setLineDash([]);
+  }
+  // included: azure, selected amber, hover glow
+  for (const b of S.ordered) {
+    const sel = S.selection.has(b.id);
+    const hov = S.hoverId === b.id;
+    octx.lineWidth = sel || hov ? 2.5 : 1.6;
+    octx.strokeStyle = sel ? "#e8a33d" : hov ? "#f0c987" : "rgba(98,168,220,0.95)";
+    octx.strokeRect(b.x * k, b.y * k, b.w * k, b.h * k);
+    drawTag(b.x * k, b.y * k, String(b.num).padStart(2, "0"), sel ? "#e8a33d" : hov ? "#f0c987" : "#62a8dc");
+    if (sel && S.selection.size === 1) {
+      // corner handles
+      octx.fillStyle = "#e8a33d";
+      for (const [hx, hy] of cornerPoints(b)) {
+        octx.fillRect(hx * k - 3.5, hy * k - 3.5, 7, 7);
+      }
+    }
+  }
+  // live rubber band
+  if (drag && drag.mode === "draw" && drag.moved) {
+    const bb = normRect(drag.ax, drag.ay, drag.px, drag.py);
+    octx.setLineDash([6, 4]);
+    octx.lineWidth = 1.6;
+    octx.strokeStyle = "#e8a33d";
+    octx.strokeRect(bb.x * k, bb.y * k, bb.w * k, bb.h * k);
+    octx.setLineDash([]);
+  }
+}
+
+const cornerPoints = (b) => [
+  [b.x, b.y], [b.x + b.w, b.y], [b.x, b.y + b.h], [b.x + b.w, b.y + b.h],
+];
+
+window.addEventListener("resize", () => render());
+
+/* ═══════════════════ mouse interaction ═══════════════════ */
+
+let drag = null;
+
+function evPos(e) {
+  const rect = overlay.getBoundingClientRect();
+  return {
+    x: clamp((e.clientX - rect.left) / viewScale, 0, S.imgW),
+    y: clamp((e.clientY - rect.top) / viewScale, 0, S.imgH),
+  };
+}
+function normRect(x0, y0, x1, y1) {
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+}
+function hitBox(px, py, list) {
+  let best = null;
+  for (const b of list) {
+    if (pointInBox(px, py, b) && (!best || b.w * b.h < best.w * best.h)) best = b;
+  }
+  return best;
+}
+function findById(id) {
+  return S.ordered.find((b) => b.id === id) || S.excludedList.find((b) => b.id === id) || null;
+}
+
+/** make an auto box editable: convert to manual, suppress the auto original */
+function toManual(b) {
+  if (b.manual) return b;
+  S.suppressCenters.push({ x: boxCx(b), y: boxCy(b) });
+  const nb = { id: S.nextId++, x: b.x, y: b.y, w: b.w, h: b.h, manual: true, num: b.num };
+  S.manualBoxes.push(nb);
+  S.selection.delete(b.id);
+  S.selection.add(nb.id);
+  return nb;
+}
+
+overlay.addEventListener("mousedown", (e) => {
+  if (!S.img) return;
+  const { x, y } = evPos(e);
+  const hs = 6 / viewScale; // handle hit radius in image px
+
+  // 1. corner handle of the single selected box?
+  if (S.selection.size === 1) {
+    const sb = findById([...S.selection][0]);
+    if (sb && S.ordered.includes(sb)) {
+      const corners = cornerPoints(sb);
+      for (let c = 0; c < 4; c++) {
+        if (Math.abs(x - corners[c][0]) <= hs && Math.abs(y - corners[c][1]) <= hs) {
+          const b = toManual(sb);
+          // anchor = opposite corner
+          const opp = cornerPoints(b)[3 - c];
+          drag = { mode: "resize", box: b, ax: opp[0], ay: opp[1], px: x, py: y, moved: false };
+          return;
+        }
+      }
+    }
+  }
+
+  // 2. included box?
+  const b = hitBox(x, y, S.ordered);
+  if (b) {
+    if (e.shiftKey) {
+      S.selection.has(b.id) ? S.selection.delete(b.id) : S.selection.add(b.id);
+    } else if (!S.selection.has(b.id)) {
+      S.selection.clear();
+      S.selection.add(b.id);
+    }
+    drag = { mode: "move", box: b, ax: x, ay: y, ox: b.x, oy: b.y, px: x, py: y, moved: false };
+    render(); updateSidebar();
+    return;
+  }
+
+  // 3. excluded box? → restore on click (handled at mouseup so drags can pass)
+  const ex = hitBox(x, y, S.excludedList);
+  if (ex) {
+    drag = { mode: "restore", box: ex, ax: x, ay: y, px: x, py: y, moved: false };
+    return;
+  }
+
+  // 4. empty space → rubber-band a new box
+  if (!e.shiftKey) S.selection.clear();
+  drag = { mode: "draw", ax: x, ay: y, px: x, py: y, moved: false };
+  render(); updateSidebar();
+});
+
+overlay.addEventListener("mousemove", (e) => {
+  if (!S.img) return;
+  const { x, y } = evPos(e);
+  if (!drag) {
+    // cursor affordance
+    let cur = "crosshair";
+    if (S.selection.size === 1) {
+      const sb = findById([...S.selection][0]);
+      if (sb) {
+        const hs = 6 / viewScale;
+        const cs = ["nwse-resize", "nesw-resize", "nesw-resize", "nwse-resize"];
+        cornerPoints(sb).forEach(([cx2, cy2], i) => {
+          if (Math.abs(x - cx2) <= hs && Math.abs(y - cy2) <= hs) cur = cs[i];
+        });
+      }
+    }
+    if (cur === "crosshair" && hitBox(x, y, S.ordered)) cur = "move";
+    overlay.style.cursor = cur;
+    return;
+  }
+  drag.px = x; drag.py = y;
+  if (Math.abs(x - drag.ax) + Math.abs(y - drag.ay) > 4) drag.moved = true;
+
+  if (drag.mode === "move" && drag.moved) {
+    drag.box = toManual(drag.box);
+    drag.mode = "moving";
+  }
+  if (drag.mode === "moving") {
+    drag.box.x = clamp(drag.ox + (x - drag.ax), 0, S.imgW - drag.box.w);
+    drag.box.y = clamp(drag.oy + (y - drag.ay), 0, S.imgH - drag.box.h);
+    render();
+  } else if (drag.mode === "resize") {
+    const bb = normRect(drag.ax, drag.ay, x, y);
+    Object.assign(drag.box, { x: bb.x, y: bb.y, w: Math.max(4, bb.w), h: Math.max(4, bb.h) });
+    render();
+  } else if (drag.mode === "draw") {
+    render();
+  }
+});
+
+window.addEventListener("mouseup", () => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.mode === "draw" && d.moved) {
+    const bb = normRect(d.ax, d.ay, d.px, d.py);
+    if (bb.w >= 8 && bb.h >= 8) {
+      const nb = { id: S.nextId++, ...bb, manual: true };
+      S.manualBoxes.push(nb);
+      S.selection.clear();
+      S.selection.add(nb.id);
+    }
+  } else if (d.mode === "restore" && !d.moved) {
+    restoreBox(d.box);
+  }
+  refresh();
+});
+
+function restoreBox(b) {
+  S.excludeMarks = S.excludeMarks.filter((m) => !pointInBox(m.x, m.y, b));
+  if (b.isText && params.filterText) S.includeMarks.push({ x: boxCx(b), y: boxCy(b) });
+  S.selection.clear();
+  S.selection.add(b.id);
+}
+
+/* ═══════════════════ edit actions ═══════════════════ */
+
+function excludeSelected() {
+  for (const id of [...S.selection]) {
+    const b = findById(id);
+    if (!b) continue;
+    if (S.excludedList.includes(b)) { restoreBox(b); continue; } // toggle back
+    if (b.manual) {
+      S.manualBoxes = S.manualBoxes.filter((m) => m.id !== id);
+    } else {
+      S.excludeMarks.push({ x: boxCx(b), y: boxCy(b) });
+      S.includeMarks = S.includeMarks.filter((m) => !pointInBox(m.x, m.y, b));
+    }
+  }
+  S.selection.clear();
+  refresh();
+}
+
+function mergeSelected() {
+  const boxes = [...S.selection].map(findById).filter(Boolean);
+  if (boxes.length < 2) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const b of boxes) {
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+    x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    if (b.manual) S.manualBoxes = S.manualBoxes.filter((m) => m.id !== b.id);
+    // auto constituents hide automatically: their centers fall inside the union box
+  }
+  const nb = { id: S.nextId++, x: x0, y: y0, w: x1 - x0, h: y1 - y0, manual: true };
+  S.manualBoxes.push(nb);
+  S.selection.clear();
+  S.selection.add(nb.id);
+  refresh();
+}
+
+$("mergeBtn").addEventListener("click", mergeSelected);
+$("excludeBtn").addEventListener("click", excludeSelected);
+
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); excludeSelected(); }
+  else if (e.key === "m" || e.key === "M") mergeSelected();
+  else if (e.key === "Escape") { S.selection.clear(); render(); updateSidebar(); }
+});
+
+/* ═══════════════════ params wiring ═══════════════════ */
+
+function bindSlider(id, valId, key) {
+  const el = $(id);
+  el.addEventListener("input", () => {
+    params[key] = +el.value;
+    $(valId).textContent = el.value;
+    analyzeDebounced();
+  });
+}
+bindSlider("tolSlider", "tolVal", "tol");
+bindSlider("mergeSlider", "mergeVal", "merge");
+bindSlider("areaSlider", "areaVal", "minArea");
+$("filterText").addEventListener("change", (e) => {
+  params.filterText = e.target.checked;
+  refresh();
+});
+
+/* ═══════════════════ cutout (background → transparent) ═══════════════════ */
+
+function cutout(box, pad = 6) {
+  const W = S.imgW, H = S.imgH, src = S.imgData.data;
+  const [br, bgc, bb] = S.bg;
+  const tol = params.tol;
+  const x0 = clamp(Math.round(box.x) - pad, 0, W - 1);
+  const y0 = clamp(Math.round(box.y) - pad, 0, H - 1);
+  const x1 = clamp(Math.round(box.x + box.w) + pad, x0 + 1, W);
+  const y1 = clamp(Math.round(box.y + box.h) + pad, y0 + 1, H);
+  const cw = x1 - x0, ch = y1 - y0, n = cw * ch;
+
+  const out = new Uint8ClampedArray(n * 4);
+  const dist = new Float32Array(n);
+  for (let y = 0; y < ch; y++) {
+    let si = ((y0 + y) * W + x0) * 4;
+    let di = y * cw * 4;
+    for (let x = 0; x < cw; x++, si += 4, di += 4) {
+      out[di] = src[si]; out[di + 1] = src[si + 1]; out[di + 2] = src[si + 2]; out[di + 3] = src[si + 3];
+      dist[y * cw + x] = src[si + 3] < 10
+        ? 0
+        : Math.max(Math.abs(src[si] - br), Math.abs(src[si + 1] - bgc), Math.abs(src[si + 2] - bb));
+    }
+  }
+
+  // flood fill background from the crop border — interior bg-like pixels survive
+  const bgm = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  let sp = 0;
+  const seed = (i) => { if (!bgm[i] && dist[i] < tol) { bgm[i] = 1; stack[sp++] = i; } };
+  for (let x = 0; x < cw; x++) { seed(x); seed((ch - 1) * cw + x); }
+  for (let y = 0; y < ch; y++) { seed(y * cw); seed(y * cw + cw - 1); }
+  while (sp > 0) {
+    const i = stack[--sp];
+    const x = i % cw, y = (i / cw) | 0;
+    if (x > 0) seed(i - 1);
+    if (x < cw - 1) seed(i + 1);
+    if (y > 0) seed(i - cw);
+    if (y < ch - 1) seed(i + cw);
+  }
+
+  // soft antialiased edge: foreground pixels touching background get distance-based alpha
+  const t0 = tol * 0.4, t1 = tol * 1.8;
+  for (let i = 0; i < n; i++) {
+    if (bgm[i]) { out[i * 4 + 3] = 0; continue; }
+    const x = i % cw, y = (i / cw) | 0;
+    const nearBg =
+      (x > 0 && bgm[i - 1]) || (x < cw - 1 && bgm[i + 1]) ||
+      (y > 0 && bgm[i - cw]) || (y < ch - 1 && bgm[i + cw]);
+    if (nearBg) {
+      const a = clamp((dist[i] - t0) / (t1 - t0), 0, 1);
+      out[i * 4 + 3] = Math.min(out[i * 4 + 3], Math.round(a * 255));
+    }
+  }
+
+  const cv = document.createElement("canvas");
+  cv.width = cw; cv.height = ch;
+  cv.getContext("2d").putImageData(new ImageData(out, cw, ch), 0, 0);
+  return cv;
+}
+
+/* ═══════════════════ preview grid ═══════════════════ */
+
+function renderPreviews() {
+  const grid = $("previewGrid");
+  grid.textContent = "";
+  if (!S.ordered.length) {
+    const d = document.createElement("div");
+    d.className = "empty";
+    d.textContent = S.img ? "没有检测到部位——试试调低背景容差或最小面积" : "载入图片后，这里显示每个切件";
+    grid.appendChild(d);
+    return;
+  }
+  for (const b of S.ordered) {
+    const cv = cutout(b);
+    const card = document.createElement("div");
+    card.className = "thumb";
+    card.title = "点击单独下载这一件";
+    const pic = document.createElement("div");
+    pic.className = "pic";
+    pic.appendChild(cv);
+    const cap = document.createElement("div");
+    cap.className = "cap";
+    cap.textContent = `${String(b.num).padStart(2, "0")} · ${Math.round(b.w)}×${Math.round(b.h)}`;
+    card.appendChild(pic);
+    card.appendChild(cap);
+    card.addEventListener("mouseenter", () => { S.hoverId = b.id; render(); });
+    card.addEventListener("mouseleave", () => { S.hoverId = null; render(); });
+    card.addEventListener("click", () => downloadPart(b));
+    grid.appendChild(card);
+  }
+}
+const renderPreviewsDebounced = debounce(renderPreviews, 200);
+
+function canvasToPngBytes(cv) {
+  return new Promise((resolve) =>
+    cv.toBlob(async (blob) => resolve(new Uint8Array(await blob.arrayBuffer())), "image/png")
+  );
+}
+
+async function downloadPart(b) {
+  const bytes = await canvasToPngBytes(cutout(b));
+  triggerDownload(new Blob([bytes], { type: "image/png" }), `part_${String(b.num).padStart(2, "0")}.png`);
+}
+
+function triggerDownload(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+/* ═══════════════════ zip (store-only) ═══════════════════ */
+
+const crcTable = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(u8) {
+  let c = 0xffffffff;
+  for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function buildZip(files) {
+  const enc = new TextEncoder();
+  const now = new Date();
+  const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dosDate = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+
+  let total = 22;
+  const entries = files.map((f) => {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    total += 30 + name.length + f.data.length + 46 + name.length;
+    return { name, crc, data: f.data };
+  });
+
+  const buf = new Uint8Array(total);
+  const dv = new DataView(buf.buffer);
+  let off = 0;
+  const centrals = [];
+
+  for (const e of entries) {
+    const localOff = off;
+    dv.setUint32(off, 0x04034b50, true);
+    dv.setUint16(off + 4, 20, true);          // version needed
+    dv.setUint16(off + 6, 0x0800, true);      // UTF-8 names
+    dv.setUint16(off + 8, 0, true);           // store
+    dv.setUint16(off + 10, dosTime, true);
+    dv.setUint16(off + 12, dosDate, true);
+    dv.setUint32(off + 14, e.crc, true);
+    dv.setUint32(off + 18, e.data.length, true);
+    dv.setUint32(off + 22, e.data.length, true);
+    dv.setUint16(off + 26, e.name.length, true);
+    dv.setUint16(off + 28, 0, true);
+    buf.set(e.name, off + 30);
+    buf.set(e.data, off + 30 + e.name.length);
+    off += 30 + e.name.length + e.data.length;
+    centrals.push({ e, localOff });
+  }
+
+  const cdStart = off;
+  for (const { e, localOff } of centrals) {
+    dv.setUint32(off, 0x02014b50, true);
+    dv.setUint16(off + 4, 20, true);
+    dv.setUint16(off + 6, 20, true);
+    dv.setUint16(off + 8, 0x0800, true);
+    dv.setUint16(off + 10, 0, true);
+    dv.setUint16(off + 12, dosTime, true);
+    dv.setUint16(off + 14, dosDate, true);
+    dv.setUint32(off + 16, e.crc, true);
+    dv.setUint32(off + 20, e.data.length, true);
+    dv.setUint32(off + 24, e.data.length, true);
+    dv.setUint16(off + 28, e.name.length, true);
+    // extra/comment/disk/attrs all zero
+    dv.setUint32(off + 42, localOff, true);
+    buf.set(e.name, off + 46);
+    off += 46 + e.name.length;
+  }
+  const cdSize = off - cdStart;
+  dv.setUint32(off, 0x06054b50, true);
+  dv.setUint16(off + 8, entries.length, true);
+  dv.setUint16(off + 10, entries.length, true);
+  dv.setUint32(off + 12, cdSize, true);
+  dv.setUint32(off + 16, cdStart, true);
+
+  return new Blob([buf], { type: "application/zip" });
+}
+
+$("exportBtn").addEventListener("click", async () => {
+  const btn = $("exportBtn");
+  btn.disabled = true;
+  btn.textContent = "打包中…";
+  try {
+    const files = [];
+    for (const b of S.ordered) {
+      files.push({
+        name: `part_${String(b.num).padStart(2, "0")}.png`,
+        data: await canvasToPngBytes(cutout(b)),
+      });
+    }
+    triggerDownload(buildZip(files), `${S.fileName}_parts.zip`);
+    setStatus(`已导出 ${files.length} 件 → ${S.fileName}_parts.zip`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "导出 ZIP";
+  }
+});
+</script>
+</body>
+</html>
